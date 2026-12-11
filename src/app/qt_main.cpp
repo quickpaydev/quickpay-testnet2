@@ -1242,7 +1242,8 @@ private:
         cfg.prune_keep_blocks = opt_prune_enabled_ ? static_cast<size_t>(std::max(10, opt_prune_keep_)) : 0;
         cfg.enable_rpc = opt_enable_rpc_;
         if (opt_auto_discover_ && np.type == NetworkType::Testnet2) {
-            // Testnet2 seeds configured via --seed / peer UI
+            cfg.seed_peers.emplace_back("s4.natbox.io", static_cast<uint16_t>(11155));
+            cfg.seed_peers.emplace_back("s4.natbox.io", static_cast<uint16_t>(11755));
         }
 
         node_toggle_btn_->setEnabled(false);

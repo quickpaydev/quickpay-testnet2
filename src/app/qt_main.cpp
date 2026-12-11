@@ -604,7 +604,7 @@ static void apply_theme(bool dark_mode) {
 class QuickPayMainWindow : public QMainWindow {
 public:
     QuickPayMainWindow() {
-        setWindowTitle("QuickPay Core — Quantum Wallet & Quick Pay");
+        setWindowTitle("QuickPay Core Wallet v1.1.0");
         load_settings();
         resize(980, 680);
         setup_menus();

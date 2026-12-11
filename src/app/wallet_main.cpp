@@ -303,7 +303,8 @@ static void print_usage() {
 int main(int argc, char* argv[]) {
     std::string wallet_path = "quickpay_wallet.json";
     std::string host = "127.0.0.1";
-    uint16_t port = 28401;
+    uint16_t port = 48401;
+    std::string net_ver = "03";
     bool port_explicit = false;
     std::string token;
     std::string passphrase;
@@ -312,7 +313,9 @@ int main(int argc, char* argv[]) {
     for (int i = 1; i < argc; ++i) {
         std::string a = argv[i];
         if (a == "--network" && i + 1 < argc) {
-            port = parse_network_name(argv[++i]).default_rpc_port;
+            auto np = parse_network_name(argv[++i]);
+            port = np.default_rpc_port;
+            net_ver = np.version_tag;
             port_explicit = true;
         } else if (a == "--wallet" && i + 1 < argc) wallet_path = argv[++i];
         else if (a == "--rpc-host" && i + 1 < argc) host = argv[++i];
@@ -494,7 +497,11 @@ int main(int argc, char* argv[]) {
                 leaf = reserve_wallet_leaf_before_sign(wallet_path, e->pubkey_hex);
                 if (leaf < 0) throw std::runtime_error("All 128 WOTS+ leaves exhausted for this key");
             }
-            tx.sign(hex_to_bytes(e->privkey_hex), default_signature_scheme(), leaf);
+            if (is_protocol_active(net_ver, 0, 7)) {
+                tx.sign_for_network(hex_to_bytes(e->privkey_hex), net_ver, default_signature_scheme(), leaf);
+            } else {
+                tx.sign(hex_to_bytes(e->privkey_hex), default_signature_scheme(), leaf);
+            }
             std::cout << tx.canonical_json() << "\n";
             return 0;
         }
@@ -543,7 +550,11 @@ int main(int argc, char* argv[]) {
                     throw std::runtime_error("All 128 WOTS+ leaves exhausted for this key");
                 }
             }
-            tx.sign(hex_to_bytes(e->privkey_hex), default_signature_scheme(), leaf);
+            if (is_protocol_active(net_ver, 0, 7)) {
+                tx.sign_for_network(hex_to_bytes(e->privkey_hex), net_ver, default_signature_scheme(), leaf);
+            } else {
+                tx.sign(hex_to_bytes(e->privkey_hex), default_signature_scheme(), leaf);
+            }
 
             std::string qr_payload = tx.to_qr_payload();
             QrMatrix qr = encode_qr_byte_mode(qr_payload);
@@ -597,7 +608,11 @@ int main(int argc, char* argv[]) {
                 rec_leaf = reserve_wallet_leaf_before_sign(wallet_path, rec->pubkey_hex, chain_used);
                 if (rec_leaf < 0) throw std::runtime_error("All 128 WOTS+ leaves exhausted for recipient key");
             }
-            tx.counter_sign_recipient(hex_to_bytes(rec->privkey_hex), rec->pubkey_hex, default_signature_scheme(), rec_leaf);
+            if (is_protocol_active(net_ver, 0, 7)) {
+                tx.counter_sign_recipient_for_network(hex_to_bytes(rec->privkey_hex), rec->pubkey_hex, net_ver, default_signature_scheme(), rec_leaf);
+            } else {
+                tx.counter_sign_recipient(hex_to_bytes(rec->privkey_hex), rec->pubkey_hex, default_signature_scheme(), rec_leaf);
+            }
 
             JsonObject sp;
             sp["tx"] = JsonValue(tx.to_json_object());
@@ -651,7 +666,11 @@ int main(int argc, char* argv[]) {
             tx.nonce = nonce;
             tx.script = is_pq_pubkey_hex(from_pub) ? "76a91403" : "76a91400";
             tx.pubkey = from_pub;
-            tx.sign(priv_bytes, default_signature_scheme(), leaf);
+            if (is_protocol_active(net_ver, 0, 7)) {
+                tx.sign_for_network(priv_bytes, net_ver, default_signature_scheme(), leaf);
+            } else {
+                tx.sign(priv_bytes, default_signature_scheme(), leaf);
+            }
 
             JsonObject sp;
             sp["tx"] = JsonValue(tx.to_json_object());
@@ -695,7 +714,11 @@ int main(int argc, char* argv[]) {
                         throw std::runtime_error("All 128 WOTS+ leaves exhausted for this key");
                     }
                 }
-                tx.sign(priv, default_signature_scheme(), direct_leaf);
+                if (is_protocol_active(net_ver, 0, 7)) {
+                    tx.sign_for_network(priv, net_ver, default_signature_scheme(), direct_leaf);
+                } else {
+                    tx.sign(priv, default_signature_scheme(), direct_leaf);
+                }
                 JsonObject sp;
                 sp["tx"] = JsonValue(tx.to_json_object());
                 JsonValue resp = RpcClient::call(r_host, r_port, "sendrawtransaction", sp, token);
@@ -739,7 +762,11 @@ int main(int argc, char* argv[]) {
                 leaf = reserve_wallet_leaf_before_sign(wallet_path, e->pubkey_hex, chain_used);
                 if (leaf < 0) throw std::runtime_error("All 128 WOTS+ leaves exhausted for this key");
             }
-            tx.sign(hex_to_bytes(e->privkey_hex), default_signature_scheme(), leaf);
+            if (is_protocol_active(net_ver, 0, 7)) {
+                tx.sign_for_network(hex_to_bytes(e->privkey_hex), net_ver, default_signature_scheme(), leaf);
+            } else {
+                tx.sign(hex_to_bytes(e->privkey_hex), default_signature_scheme(), leaf);
+            }
 
             JsonObject sp;
             sp["tx"] = JsonValue(tx.to_json_object());

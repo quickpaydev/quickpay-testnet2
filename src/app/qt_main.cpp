@@ -2356,7 +2356,11 @@ private:
             tx.nonce = nonce;
             tx.script = P2PTxQKH::QPL_UPGRADE_SCRIPT;
             tx.pubkey = e->pubkey_hex;
-            tx.sign(hex_to_bytes(e->privkey_hex), default_signature_scheme(), pq_leaf);
+            if (is_protocol_active(network_version_tag(), 0, 7)) {
+                tx.sign_for_network(hex_to_bytes(e->privkey_hex), network_version_tag(), default_signature_scheme(), pq_leaf);
+            } else {
+                tx.sign(hex_to_bytes(e->privkey_hex), default_signature_scheme(), pq_leaf);
+            }
 
             JsonObject sp;
             sp["tx"] = JsonValue(tx.to_json_object());
@@ -2711,7 +2715,11 @@ private:
                 tx.nonce = nonce;
                 tx.script = is_pq ? "76a91403" : "76a91400";
                 tx.pubkey = e->pubkey_hex;
-                tx.sign(hex_to_bytes(e->privkey_hex), default_signature_scheme(), pq_leaf);
+                if (is_protocol_active(network_version_tag(), 0, 7)) {
+                    tx.sign_for_network(hex_to_bytes(e->privkey_hex), network_version_tag(), default_signature_scheme(), pq_leaf);
+                } else {
+                    tx.sign(hex_to_bytes(e->privkey_hex), default_signature_scheme(), pq_leaf);
+                }
 
                 JsonObject sp;
                 sp["tx"] = JsonValue(tx.to_json_object());
@@ -2787,7 +2795,11 @@ private:
                 tx.nonce = nonce;
                 tx.script = is_pq ? "76a91403" : "76a91400";
                 tx.pubkey = e->pubkey_hex;
-                tx.sign(priv_bytes, default_signature_scheme(), pq_leaf);
+                if (is_protocol_active(network_version_tag(), 0, 7)) {
+                    tx.sign_for_network(priv_bytes, network_version_tag(), default_signature_scheme(), pq_leaf);
+                } else {
+                    tx.sign(priv_bytes, default_signature_scheme(), pq_leaf);
+                }
 
                 int64_t min_fpw = 100;
                 try {
@@ -3013,12 +3025,13 @@ private:
             const std::string pub_hex = e->pubkey_hex;
             const bool deduct = qr_deduct_fee_chk_->isChecked();
             const std::string m_sym = main_unit_sym().toStdString();
+            const std::string net_ver = network_version_tag();
             const std::string lbase = leaves_base_path();
             qr_image_lbl_->setPixmap(QPixmap());
             qr_image_lbl_->setText("Generating Quick Pay Barcode...");
 
             std::thread([this, seq, host, port, token, from_a, to_addr, pub_hex, priv_bytes = std::move(priv_bytes),
-                         amt, deduct, m_sym, lbase, clear_barcode_preview]() mutable {
+                         amt, deduct, m_sym, net_ver, lbase, clear_barcode_preview]() mutable {
                 struct QrResult {
                     bool ok = false;
                     std::string err;
@@ -3097,7 +3110,11 @@ private:
                     tx.nonce = nonce;
                     tx.script = P2PTxQKH::QR_MUTUAL_SCRIPT;
                     tx.pubkey = pub_hex;
-                    tx.sign(priv_bytes, default_signature_scheme(), res.used_leaf);
+                    if (is_protocol_active(net_ver, 0, 7)) {
+                        tx.sign_for_network(priv_bytes, net_ver, default_signature_scheme(), res.used_leaf);
+                    } else {
+                        tx.sign(priv_bytes, default_signature_scheme(), res.used_leaf);
+                    }
 
                     res.payload = tx.to_qr_payload();
                     std::string barcode_payload = tx.to_qr_barcode_string();
@@ -3278,7 +3295,11 @@ private:
                         throw std::runtime_error("All 128 WOTS+ one-time leaves for this recipient key are exhausted. Create a new quantum address.");
                     }
                 }
-                tx.counter_sign_recipient(rec_priv, rec->pubkey_hex, default_signature_scheme(), rec_leaf, allow_upgraded_rec);
+                if (is_protocol_active(network_version_tag(), 0, 7)) {
+                    tx.counter_sign_recipient_for_network(rec_priv, rec->pubkey_hex, network_version_tag(), default_signature_scheme(), rec_leaf, allow_upgraded_rec);
+                } else {
+                    tx.counter_sign_recipient(rec_priv, rec->pubkey_hex, default_signature_scheme(), rec_leaf, allow_upgraded_rec);
+                }
                 JsonObject sp;
                 sp["tx"] = JsonValue(tx.to_json_object());
                 JsonValue res = rpc_call("sendrawtransaction", sp);

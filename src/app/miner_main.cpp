@@ -225,7 +225,10 @@ int main(int argc, char* argv[]) {
                         if (info_obj.at("error").is_null() && info_obj.at("result").is_object()) {
                             const auto& res_obj = info_obj.at("result").as_object();
                             auto it_best = res_obj.find("bestblockhash");
-                            if (it_best != res_obj.end() && it_best->second.as_string() != prev_hash) {
+                            auto it_mp = res_obj.find("mempool_size");
+                            bool mempool_grew = (it_mp != res_obj.end() && it_mp->second.is_int() &&
+                                                 it_mp->second.as_int() > static_cast<int64_t>(tmpl_blk.p2p_txs.size()));
+                            if ((it_best != res_obj.end() && it_best->second.as_string() != prev_hash) || mempool_grew) {
                                 aborted_stale = true;
                                 return true;
                             }

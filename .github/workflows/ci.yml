@@ -1,0 +1,60 @@
+name: QuickPay CI
+
+on:
+  push:
+    branches: [ main ]
+  pull_request:
+    branches: [ main ]
+
+jobs:
+  build-and-test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Configure CMake
+        run: cmake -B build -DCMAKE_BUILD_TYPE=Release
+
+      - name: Build core, node, CLI, and tests
+        run: cmake --build build --target quickpay_node quickpay_cli quickpay_wallet quickpay_tests quickpay_node_tests -j$(nproc)
+
+      - name: Run CTest
+        run: ctest --test-dir build --output-on-failure
+
+      - name: Run WLT-LEAF-01 & Multi-Process Wallet Tests
+        run: |
+          g++ -O2 -std=c++20 -Wall -Wextra -Wpedantic -Iinclude AUDIT/tests/test_wlt_leaf_01.cpp build/libquickpay_core.a -pthread -o build/test_wlt_leaf_01
+          ./build/test_wlt_leaf_01
+
+  sanitizers-asan-ubsan:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Configure CMake (ASan + UBSan)
+        run: cmake -B build_san -DCMAKE_BUILD_TYPE=RelWithDebInfo -DCMAKE_CXX_FLAGS="-fsanitize=address,undefined -fno-omit-frame-pointer -O1"
+
+      - name: Build Tests (ASan + UBSan)
+        run: cmake --build build_san --target quickpay_tests quickpay_node_tests -j$(nproc)
+
+      - name: Run CTest (ASan + UBSan)
+        env:
+          ASAN_OPTIONS: detect_leaks=0
+          UBSAN_OPTIONS: print_stacktrace=1:halt_on_error=1
+        run: ctest --test-dir build_san --output-on-failure
+
+  sanitizers-tsan:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Configure CMake (TSan)
+        run: cmake -B build_tsan -DCMAKE_BUILD_TYPE=RelWithDebInfo -DCMAKE_CXX_FLAGS="-fsanitize=thread -fno-omit-frame-pointer -O1"
+
+      - name: Build Tests (TSan)
+        run: cmake --build build_tsan --target quickpay_tests quickpay_node_tests -j$(nproc)
+
+      - name: Run CTest (TSan)
+        env:
+          TSAN_OPTIONS: halt_on_error=1
+        run: ctest --test-dir build_tsan --output-on-failure

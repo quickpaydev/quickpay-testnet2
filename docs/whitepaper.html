@@ -1,0 +1,316 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>QuickPay Chain: A Post-Quantum Peer-to-Peer Payment Protocol via Hybrid TLV–JSON Framing, Stateful WOTS+ Signatures, and Double-SHA3 Proof-of-Work</title>
+<style>
+  @page {
+    size: A4;
+    margin: 18mm 18mm 20mm 18mm;
+  }
+  body {
+    font-family: "Georgia", "Times New Roman", serif;
+    font-size: 10pt;
+    line-height: 1.46;
+    color: #141923;
+    max-width: 750px;
+    margin: 0 auto;
+    text-align: justify;
+  }
+  header {
+    text-align: center;
+    margin-bottom: 14pt;
+    padding-bottom: 10pt;
+    border-bottom: 1.5px solid #cfd8e3;
+  }
+  h1.title {
+    font-size: 15.5pt;
+    font-weight: bold;
+    line-height: 1.28;
+    margin: 0 0 8pt 0;
+    color: #0b2239;
+  }
+  .meta {
+    font-size: 9.2pt;
+    color: #475569;
+    font-style: italic;
+  }
+  .abstract {
+    margin: 12pt 12pt 14pt 12pt;
+    padding: 10pt 12pt;
+    background: #f8fafc;
+    border-left: 3px solid #0284c7;
+    font-size: 9.4pt;
+  }
+  .abstract-title {
+    font-weight: bold;
+    font-size: 10pt;
+    margin-bottom: 4pt;
+    color: #0b2239;
+  }
+  h2 {
+    font-size: 11.6pt;
+    font-weight: bold;
+    margin-top: 14pt;
+    margin-bottom: 6pt;
+    color: #0b2239;
+    text-align: left;
+    page-break-after: avoid;
+  }
+  h3 {
+    font-size: 10.3pt;
+    font-weight: bold;
+    margin-top: 9pt;
+    margin-bottom: 4pt;
+    color: #1e3a5f;
+    text-align: left;
+    page-break-after: avoid;
+  }
+  p { margin: 0 0 7pt 0; }
+  ul, ol { margin: 0 0 8pt 0; padding-left: 18pt; }
+  li { margin-bottom: 3pt; }
+  code, pre {
+    font-family: "Consolas", "Courier New", monospace;
+    font-size: 8.4pt;
+    background: #f1f5f9;
+  }
+  code { padding: 1px 3px; border-radius: 2px; }
+  pre {
+    padding: 8pt 10pt;
+    border: 1px solid #cbd5e1;
+    border-radius: 4px;
+    overflow-x: auto;
+    text-align: left;
+    line-height: 1.35;
+    margin: 7pt 0 9pt 0;
+    page-break-inside: avoid;
+  }
+  .eq {
+    text-align: center;
+    font-family: "Consolas", "Courier New", monospace;
+    font-size: 9pt;
+    background: #f8fafc;
+    border: 1px solid #e2e8f0;
+    padding: 6pt 8pt;
+    margin: 7pt 0 9pt 0;
+    border-radius: 4px;
+    page-break-inside: avoid;
+  }
+  table {
+    width: 100%;
+    border-collapse: collapse;
+    margin: 7pt 0 11pt 0;
+    font-size: 8.6pt;
+    page-break-inside: avoid;
+  }
+  th, td {
+    border: 1px solid #cbd5e1;
+    padding: 4pt 6pt;
+    text-align: left;
+    vertical-align: top;
+  }
+  th {
+    background: #f1f5f9;
+    font-weight: bold;
+    color: #0f172a;
+  }
+  .figure {
+    margin: 10pt 0 12pt 0;
+    text-align: center;
+    page-break-inside: avoid;
+  }
+  .figure-caption {
+    font-size: 8.6pt;
+    color: #475569;
+    font-style: italic;
+    margin-top: 4pt;
+  }
+  .ref {
+    font-size: 8.8pt;
+    margin-bottom: 4pt;
+    text-align: left;
+  }
+</style>
+</head>
+<body>
+
+<header>
+  <h1 class="title">QuickPay Chain: A Post-Quantum Peer-to-Peer Payment Protocol via Hybrid TLV–JSON Framing, Stateful WOTS+ Signatures, and Double-SHA3 Proof-of-Work</h1>
+  <div class="meta">Protocol v8 Specification (QKH-TLV-3S &middot; QP-PQ-SHA3 &middot; QPQR-R &middot; ASERT Clamped Re-Anchoring &middot; QPL-Upgrade) &mdash; December 2026</div>
+</header>
+
+<div class="abstract">
+  <div class="abstract-title">Abstract</div>
+  QuickPay Chain is an account-based Proof-of-Work payment network that adapts deterministic Type-Length-Value (TLV) QR payment framing into a decentralized, post-quantum settlement ledger without central clearing intermediaries. Blocks use <strong>QKH-TLV-3S</strong>, a strict two-segment wire layout pairing a 13-tag TLV header (<code>00</code>&ndash;<code>63</code>) with a canonical sorted-key JSON transaction array. All block commitments and Proof-of-Work seals standardize on FIPS 202 Double-SHA3-256 (<code>QP-Hash256</code>). Under Protocol v5+, transactions enforce <strong><code>QP-PQ-SHA3</code></strong>: stateful WOTS+ (<code>w=16</code>, <code>67</code> chains) under a 7-level SHA3-256 Merkle tree (<code>128</code> one-time leaves per <code>0x03</code> 33-byte root key) decoupled from account nonces via chain-synchronized <code>NextUnusedLeaf</code> selection. Point-of-sale counter-signed settlement operates over <code>QPQR-R:</code> TLV and compact Base45 Alphanumeric <code>QPQR-R:B</code> barcodes (<code>script = "515201"</code>), while consensus relies on <strong>Protocol v6 ASERT Clamped Re-Anchoring</strong> and 128-bit cumulative-work (<code>Work128</code>) fork choice.
+</div>
+
+<h2>1. Introduction &amp; Design Architecture</h2>
+<p>
+  Bank-standardized QR systems such as QRIS provide deterministic TLV parsing and integrity checksums at point of sale, but depend on centralized clearing switches. QuickPay Chain transfers deterministic TLV framing directly into an open Proof-of-Work blockchain ledger while enforcing post-quantum signature safety from protocol activation onward:
+</p>
+<ul>
+  <li><strong>QKH-TLV-3S Wire Framing:</strong> Explicit two-segment serialization separates compact header validation from canonical JSON transaction payloads.</li>
+  <li><strong>Post-Quantum Only Enforcement (<code>QP-PQ-SHA3</code>):</strong> Stateful hash-based WOTS+ Merkle signatures eliminate elliptic-curve quantum exposure on Mainnet from Genesis (height <code>0</code>) and Testnet from height <code>10000</code>.</li>
+  <li><strong>Decoupled Leaf Allocation:</strong> Separating one-time leaf selection from sequential account nonces prevents key reuse or wallet lockout when sends fail, remain unconfirmed, or interleave with 2-party QR counter-signatures.</li>
+  <li><strong>Hardened Fork Choice &amp; Difficulty Control:</strong> Protocol v6 ASERT Clamped Re-Anchoring with branch-local <code>anchor1_ts</code> prevents downtime floor-lockups, paired with <code>Work128</code> cumulative-work comparison and pre-PQ PoW DoS rejection.</li>
+</ul>
+
+<h2>2. Cryptographic Primitives &amp; QKH Addresses</h2>
+<h3>2.1 Hash Functions &amp; OS Entropy</h3>
+<p>
+  All digests standardize on FIPS 202 <code>Keccak-f[1600]</code> implemented natively in C++20 and pure Dart without external crypto libraries:
+</p>
+<div class="eq">
+  QP-Hash256(x) = SHA3-256( SHA3-256(x) )
+</div>
+<p>
+  Private keys, encryption salts, and stream nonces draw exclusively from fail-closed OS CSPRNG primitives (<code>BCryptGenRandom</code> on Windows; blocking <code>/dev/urandom</code> read loop on POSIX).
+</p>
+
+<h3>2.2 QKH Base58Check Address Derivation</h3>
+<p>
+  Given public key bytes <em>P</em> (<code>33</code> bytes <code>0x03 || root</code> for <code>QP-PQ-SHA3</code>, or <code>0x02 || Y</code> for legacy Ed25519-QP):
+</p>
+<div class="eq">
+  d1 = BLAKE2s-256(P), &nbsp;&nbsp; d2 = BLAKE2s-256(d1), &nbsp;&nbsp; h160 = RIPEMD-160(d2)<br>
+  Address(P, v) = Base58( v || h160 || d2[0..3] )
+</div>
+<p>
+  Mainnet uses version byte <code>0x3a</code> (<code>Q...</code>) and Testnet/Regtest use <code>0x78</code> (<code>q...</code>). Historical Testnet compatibility also validates legacy <code>Qh...</code> checksum addresses.
+</p>
+
+<h3>2.3 Stateful WOTS+ Merkle Signatures (<code>QP-PQ-SHA3</code>)</h3>
+<p>
+  Implemented in <code>src/crypto/crypto.cpp</code> (<code>QuantumHashSignatureScheme</code> / <code>quantum_signature_scheme()</code>) and dispatched by <code>P2PTxQKH</code> for all <code>0x03</code> keys, each root public key commits to <code>128</code> WOTS+ one-time keys (<code>w = 16</code>, <code>67</code> chains, <code>15</code> steps, <code>TREE_DEPTH = 7</code>):
+</p>
+<ul>
+  <li><strong>OTS Secret Derivation:</strong> <code>SHA3-256("QP-PQ-OTS" || sk || LE32(i) || u8(c))</code> for leaf <code>i &isin; [0, 127]</code>, chain <code>c &isin; [0, 66]</code>.</li>
+  <li><strong>Chain Iteration:</strong> <code>SHA3-256("QP-PQ-STEP" || LE32(i) || u8(c) || u8(s) || x)</code> for step <code>s &isin; [0, 14]</code>.</li>
+  <li><strong>Message &amp; Checksum Nibbles:</strong> <code>SHA3-256(msg)</code> expands to 64 4-bit nibbles plus a 3-nibble complement checksum <code>&Sigma;(15 - n_k)</code>.</li>
+  <li><strong>Signature Format (<code>4744</code> hex chars):</strong> <code>LE32(leaf_idx) || 67 chain values || 7 sibling hashes</code>. Explicit out-of-bounds leaf requests (<code>leaf_idx &ge; 128</code>) throw <code>std::out_of_range</code> / <code>RangeError</code> and never wrap modulo <code>128</code>.</li>
+  <li><strong>Multi-Wallet Sync:</strong> Wallets write local <code>.leaves.json</code> atomically via <code>.tmp</code> rename and union mempool + confirmed <code>used_pq_leaves</code> fetched via RPC <code>getaddresstxs</code> before choosing the lowest unused leaf index.</li>
+</ul>
+
+<p>
+  <strong>Legacy Pre-v5 Historical Verification (<code>QP-Ed25519-SHA3</code>):</strong> Pre-v5 Testnet blocks (<code>height &lt; 10000</code>) accept <code>0x02</code> Ed25519-QP keys. <code>Ed25519SignatureScheme</code> (and <code>default_signature_scheme()</code> retained for backwards v1/v2 API compatibility alongside <code>PrototypeHashSignatureScheme</code>) remain in <code>src/crypto/crypto.cpp</code> strictly for historical chain verification while rejecting small-order keys. Protocol v5+ consensus (<code>Mainnet</code> from Genesis, <code>Testnet &ge; 10000</code>) enforces <code>is_full_pq_signed()</code> exclusively.
+</p>
+
+<h2>3. Transactions &amp; Mutual QR-Pay (<code>QPQR-R</code> / <code>QPQR-R:B</code>)</h2>
+<p>
+  Canonical unsigned TX payloads serialize 7 sorted JSON keys (<code>amount</code>, <code>fee</code>, <code>from</code>, <code>nonce</code>, <code>pubkey</code>, <code>script</code>, <code>to</code>) with strict 8-decimal amounts (<code>Decimal</code>, <code>ROUND_HALF_UP</code>). Standard spends use <code>script = "76a91403"</code>. Mutual point-of-sale QR payments use <code>script = "515201"</code>:
+</p>
+<div class="figure">
+  <svg viewBox="0 0 710 155" width="100%" xmlns="http://www.w3.org/2000/svg" font-family="Consolas, monospace">
+    <defs>
+      <marker id="arr1" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto">
+        <polygon points="0 0, 8 3, 0 6" fill="#0369a1"/>
+      </marker>
+    </defs>
+    <rect x="6" y="6" width="698" height="143" rx="6" fill="#ffffff" stroke="#bae6fd" stroke-width="1.5"/>
+    <rect x="18" y="26" width="195" height="96" rx="5" fill="#f0f9ff" stroke="#0369a1" stroke-width="1.3"/>
+    <text x="115" y="45" text-anchor="middle" font-size="9.5" font-weight="bold" fill="#0c4a6e">1. Payer (User A)</text>
+    <text x="115" y="62" text-anchor="middle" font-size="8" fill="#334155">Unused PQ Leaf -&gt; sig_A</text>
+    <text x="115" y="77" text-anchor="middle" font-size="8" fill="#334155">Encode QPQR-R: TLV</text>
+    <text x="115" y="92" text-anchor="middle" font-size="8" fill="#334155">Compact Base45 QPQR-R:B</text>
+    <text x="115" y="107" text-anchor="middle" font-size="8" fill="#334155">(QR Alphanumeric v38-40)</text>
+
+    <rect x="255" y="26" width="205" height="96" rx="5" fill="#ecfdf5" stroke="#047857" stroke-width="1.3"/>
+    <text x="357" y="45" text-anchor="middle" font-size="9.5" font-weight="bold" fill="#065f46">2. Recipient (User B)</text>
+    <text x="357" y="62" text-anchor="middle" font-size="8" fill="#334155">Scan &amp; Verify sig_A</text>
+    <text x="357" y="77" text-anchor="middle" font-size="8" fill="#334155">Verify to == Address(B)</text>
+    <text x="357" y="92" text-anchor="middle" font-size="8" fill="#334155">Sign tx_a.tx_id() -&gt; sig_B</text>
+    <text x="357" y="107" text-anchor="middle" font-size="8" fill="#334155">sig_A || pk_B || sig_B</text>
+
+    <rect x="502" y="26" width="190" height="96" rx="5" fill="#fef3c7" stroke="#b45309" stroke-width="1.3"/>
+    <text x="597" y="45" text-anchor="middle" font-size="9.5" font-weight="bold" fill="#78350f">3. Network Settlement</text>
+    <text x="597" y="62" text-anchor="middle" font-size="8" fill="#334155">sendrawtransaction RPC</text>
+    <text x="597" y="77" text-anchor="middle" font-size="8" fill="#334155">Dual QP-PQ-SHA3 Check</text>
+    <text x="597" y="92" text-anchor="middle" font-size="8" fill="#334155">Nonce &amp; Balance Update</text>
+    <text x="597" y="107" text-anchor="middle" font-size="8" fill="#334155">Used Leaves Indexed</text>
+
+    <line x1="213" y1="74" x2="253" y2="74" stroke="#0369a1" stroke-width="1.5" marker-end="url(#arr1)"/>
+    <line x1="460" y1="74" x2="500" y2="74" stroke="#0369a1" stroke-width="1.5" marker-end="url(#arr1)"/>
+  </svg>
+  <div class="figure-caption">Figure 1: Two-party mutual QR-Pay workflow with Base45 QR Alphanumeric encoding and dual post-quantum signatures (9554 hex chars).</div>
+</div>
+
+<h2>4. <code>QKH-TLV-3S</code> Wire Schema &amp; Block Commitments</h2>
+<p>
+  Serialized blocks transmit two 8-digit decimal length-prefixed segments: Segment 1 (13 mandatory TLV tags, 2-digit length headers) and Segment 2 (canonical JSON array of transactions), bounded by <code>max_block_weight = 100000</code>. Tag <code>04</code> commits to the binary <code>QP-Hash256</code> Merkle tree over <code>Leaf 0</code> (coinbase TXID) and <code>Leaves 1..n</code> (P2P TXIDs).
+</p>
+<table>
+  <thead>
+    <tr><th>Tag</th><th>Field</th><th>Format</th><th>Consensus Validation Rule</th></tr>
+  </thead>
+  <tbody>
+    <tr><td><code>00</code></td><td>Version</td><td><code>"00"</code> / <code>"01"</code> / <code>"02"</code></td><td>Must match node network (Mainnet / Testnet / Regtest)</td></tr>
+    <tr><td><code>01</code></td><td>Method</td><td><code>"0"</code> / <code>"1"</code></td><td><code>"0"</code> Coinbase-only (<code>0</code> TXs); <code>"1"</code> Coinbase+P2P (<code>&ge; 1</code> TX)</td></tr>
+    <tr><td><code>02</code></td><td>Index</td><td>Decimal integer</td><td>Strict non-negative block height (<code>parent.index + 1</code>)</td></tr>
+    <tr><td><code>03</code></td><td>Prev Block Hash</td><td>64-char hex</td><td>Must equal parent header Tag <code>63</code> (all zeros at genesis)</td></tr>
+    <tr><td><code>04</code></td><td>Merkle Root</td><td>64-char hex</td><td>Commitment root of coinbase TXID and all P2P TXIDs</td></tr>
+    <tr><td><code>10</code></td><td>Timestamp</td><td>Unix epoch s</td><td>Must satisfy <code>timestamp &gt; MTP-11</code> (height &ge; 11) and <code>&le; now + 300s</code></td></tr>
+    <tr><td><code>11</code></td><td>Miner QKH</td><td>Base58 address</td><td>Valid network address (<code>Q...</code> Mainnet; <code>q...</code>/<code>Qh...</code> Testnet)</td></tr>
+    <tr><td><code>12</code></td><td>Coinbase Amount</td><td>8-decimal string</td><td><code>&le; scheduled_reward(height) + total_fees</code></td></tr>
+    <tr><td><code>20</code></td><td>Difficulty Prefix</td><td>Lowercase hex</td><td>Exact match to branch ASERT target prefix</td></tr>
+    <tr><td><code>21</code></td><td>Nonce</td><td>Decimal integer</td><td>Proof-of-Work search nonce</td></tr>
+    <tr><td><code>30</code></td><td>P2P TX Count</td><td>Decimal integer</td><td>Must equal <code>p2p_txs.size()</code></td></tr>
+    <tr><td><code>31</code></td><td>P2P TX List Hash</td><td>64-char hex</td><td><code>QP-Hash256(segment2_json)</code></td></tr>
+    <tr><td><code>63</code></td><td>Block Hash</td><td>64-char hex</td><td><code>QP-Hash256</code> of canonical 10-field header JSON (excluding Tag <code>63</code>)</td></tr>
+  </tbody>
+</table>
+
+<h2>5. Consensus Economics, ASERT v6 &amp; Hardening</h2>
+<table>
+  <thead>
+    <tr><th>Parameter</th><th>Mainnet (<code>"00"</code>)</th><th>Testnet (<code>"01"</code>)</th><th>Regtest (<code>"02"</code>)</th></tr>
+  </thead>
+  <tbody>
+    <tr><td>Address Version / Prefix</td><td><code>0x3a</code> (<code>Q...</code>)</td><td><code>0x78</code> (<code>q...</code>, <code>Qh...</code>)</td><td><code>0x78</code> (<code>q...</code>)</td></tr>
+    <tr><td>Difficulty Floor / Bounds</td><td><code>"000"</code> (3..11 nibbles)</td><td><code>"00"</code> (2..10 nibbles)</td><td><code>"0"</code> (1..3 nibbles)</td></tr>
+    <tr><td>Target Time / Half-Life</td><td><code>45s</code> / <code>3600s</code></td><td><code>10s</code> / <code>300s</code></td><td><code>10s</code> / <code>60s</code></td></tr>
+    <tr><td>Coinbase Maturity</td><td><code>100</code> blocks</td><td><code>20</code> blocks</td><td><code>5</code> blocks</td></tr>
+    <tr><td>Initial Reward / Halving</td><td colspan="3"><code>100.00000000</code> QP, halving every <code>1,111,111</code> blocks (~<code>222,222,200</code> cap), min fee <code>100</code> units/weight</td></tr>
+  </tbody>
+</table>
+<p>
+  <strong>Protocol v6 ASERT Clamped Re-Anchoring:</strong> Each block computes signed schedule drift relative to its predecessor using branch-local height-1 anchor <code>anchor1_ts</code>, clamped to <code>[-4*(max_nib - min_nib)*half_life, 0]</code>. This prevents downtime stalls from locking difficulty at the network floor while avoiding target underflow. Fork selection compares 128-bit cumulative chain work (<code>Work128 { hi, lo }</code>), bounded by checkpoints and <code>MAX_REORG_DEPTH = 100</code>.
+</p>
+<p>
+  <strong>Network, Mining &amp; Storage Hardening:</strong> Pre-PQ validation rejects invalid digest formats, PoW floor/target mismatches, and bad Segment 2 hashes before running WOTS+ verification loops. Persistent blocks write to append-only <code>QKPK</code> packs and pass full hash, PoW, and merkle verification inside <code>load_trusted_wire_block</code> (with <code>--verify-blocks</code> enabling full startup signature validation). Unlinked orphans are capped at <code>8</code> per parent and <code>256</code> globally (FIFO eviction), non-active side-chain entries at <code>512</code>, JSON nesting at depth <code>32</code> with strict UTF-16 surrogate pairs, outbound non-seed peers via public-IP validation (<code>require_public_ip</code>), and RPC shutdown via explicit worker socket abort and thread join. Divergent offline-mined forks recover automatically via <code>GETBLKS</code> ancestor locator walkback, <code>PING</code>/<code>PONG</code> tip-hash tie-break sync, and seed reconnect, while CPU and CUDA miners cache header PoW state via <code>Sha3Midstate</code>.
+</p>
+
+<h2>6. Protocol Activation Schedule</h2>
+<table>
+  <thead>
+    <tr><th>Version</th><th>Testnet Height</th><th>Mainnet Height</th><th>Feature Activated</th></tr>
+  </thead>
+  <tbody>
+    <tr><td><code>v1</code></td><td><code>0</code></td><td><code>0</code></td><td><code>QKH-TLV-3S Genesis</code></td></tr>
+    <tr><td><code>v2</code></td><td><code>1800</code></td><td><code>0</code></td><td><code>QPQR1-TLV &amp; Ed25519-QP</code></td></tr>
+    <tr><td><code>v3</code></td><td><code>7500</code></td><td><code>0</code></td><td><code>P2P Mesh Peer Discovery &amp; Sync Hardening</code></td></tr>
+    <tr><td><code>v4</code></td><td><code>9500</code></td><td><code>0</code></td><td><code>QP-PQ-SHA3 Quantum Resistance</code></td></tr>
+    <tr><td><code>v5</code></td><td><code>10000</code></td><td><code>0</code></td><td><code>QP-PQ-SHA3 &amp; QPQR-R Quantum-Only Enforcement</code></td></tr>
+    <tr><td><code>v6</code></td><td><code>11260</code></td><td>Native</td><td><code>ASERT Clamped Re-Anchoring</code></td></tr>
+    <tr><td><code>v7</code></td><td>Unactivated</td><td>Unactivated</td><td><code>Cross-Network TX Replay Isolation</code></td></tr>
+    <tr><td><code>v8</code></td><td><code>22450</code></td><td>Unactivated</td><td><code>QPL-Upgrade Protocol (Native WOTS+ Leaf Refill)</code></td></tr>
+    <tr><td><code>v9</code></td><td><code>25350</code></td><td>Native (<code>13s</code>)</td><td><code>6s Target Block Time (Testnet)</code></td></tr>
+  </tbody>
+</table>
+
+<h3>6.1 Protocol v8 QPL-Upgrade &amp; QR Fast Scan</h3>
+<p>
+  <strong>QPL-Upgrade (Testnet height <code>22450+</code>):</strong> Once an address has used &ge;10% (<code>13/128</code>) of its WOTS+ leaves, it can submit a <code>QPL-UPGRADE:QPL1...</code> transaction paying <code>256.00000000</code> QP directly to the block miner as an immediate spendable credit (referencing an unused incoming/coinbase <code>ref_txid</code>). Upon inclusion, <code>pq_epoch</code> increments, <code>active_pq_pubkey</code> rotates while preserving the QKH address, and any remaining old-epoch leaves are burned (resetting to <code>128/128</code> fresh leaves).
+</p>
+<p>
+  <strong>QPQR-R Epoch-1+ &amp; QPQR-F Fast Scan:</strong> Mutual <code>QPQR-R</code> (<code>script = "515201"</code>) supports both Epoch-0 QKH derivation and upgraded Epoch-1+ <code>active_pq_pubkey</code> verification. For rapid mobile scanning, wallets also support <code>QPQR-F:&lt;idx&gt;/&lt;total&gt;/&lt;crc4&gt;:&lt;chunk&gt;</code> low-density multi-frame QR transport alongside integer-scaled static QR rendering.
+</p>
+
+<h2>References</h2>
+<div class="ref">[1] National Institute of Standards and Technology (NIST), <em>SHA-3 Standard (FIPS PUB 202)</em>, 2015.</div>
+<div class="ref">[2] A. H&uuml;lsing et al., <em>XMSS &amp; WOTS+</em> (RFC 8391), 2018.</div>
+<div class="ref">[3] Bitcoin Cash Research, <em>ASERT Difficulty Adjustment Algorithm</em>, 2020.</div>
+<div class="ref">[4] Bank Indonesia &amp; ASPI, <em>QRIS National Standard TLV Specification</em>, 2019.</div>
+<div class="ref">[5] QuickPay Chain Protocol v8 Codebase (<code>quickpay-chain</code>, <code>quickpay-mobile</code>, <code>quickpay-explorer</code>), 2026.</div>
+
+</body>
+</html>

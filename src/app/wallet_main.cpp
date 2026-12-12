@@ -292,6 +292,7 @@ static void print_usage() {
               << "  send <from_addr|label> <to_qkh> <amt> [fee]\n"
               << "                                             Sign & broadcast P2PTxQKH via RPC\n"
               << "  sweep <from_addr|label>                    Create new address & sweep full balance (uses reserved #127)\n"
+              << "  qpl-upgrade <from_addr|label>              Refill 128 WOTS+ leaves via QPL-Upgrade (256 QP + fee)\n"
               << "  sign-tx <from_addr|label> <to_qkh> <amt> <fee> <nonce>\n"
               << "                                             Sign P2PTxQKH offline (prints JSON)\n"
               << "  qr-create <from|label> <to> <amt> <fee> <out.bmp> [nonce]\n"
@@ -677,6 +678,122 @@ int main(int argc, char* argv[]) {
             JsonValue sr = call_rpc("sendrawtransaction", sp);
             std::cout << "Swept " << tx.amount.to_string() << " QP to " << new_addr << "\n"
                       << "TxID: " << sr.as_object().at("result").as_object().at("tx_id").as_string() << "\n";
+            return 0;
+        }
+
+        if (cmd == "qpl-upgrade" && pos.size() >= 2) {
+            auto entries = load_wallet(wallet_path, passphrase);
+            WalletEntry* e = nullptr;
+            for (auto& item : entries) {
+                if (item.address == pos[1] || (!item.label.empty() && item.label == pos[1])) {
+                    e = &item;
+                    break;
+                }
+            }
+            if (!e) throw std::runtime_error("Source address not found in wallet: " + pos[1]);
+            if (!is_pq_pubkey_hex(e->pubkey_hex)) {
+                throw std::runtime_error("QPL-Upgrade only applies to QP-PQ-SHA3 quantum accounts.");
+            }
+            const std::string from_addr = e->address;
+            const std::string from_pub = e->pubkey_hex;
+            const std::vector<uint8_t> priv_bytes = hex_to_bytes(e->privkey_hex);
+
+            JsonObject bp;
+            bp["address"] = JsonValue(from_addr);
+            JsonValue bresp = call_rpc("getbalance", bp);
+            const auto& bo = bresp.as_object().at("result").as_object();
+            Decimal spendable = Decimal::parse(bo.at("balance").as_string());
+            uint64_t nonce = static_cast<uint64_t>(bo.at("nonce").as_int());
+
+            JsonObject ap;
+            ap["address"] = JsonValue(from_addr);
+            ap["page"] = JsonValue(1);
+            ap["limit"] = JsonValue(50);
+            JsonValue aresp = call_rpc("getaddresstxs", ap);
+            const auto& ao = aresp.as_object().at("result").as_object();
+            uint64_t epoch = ao.count("pq_epoch") ? static_cast<uint64_t>(ao.at("pq_epoch").as_int()) : 0;
+            if (ao.count("active_pq_pubkey") && ao.at("active_pq_pubkey").is_string()) {
+                std::string active_pk = ao.at("active_pq_pubkey").as_string();
+                if (!active_pk.empty() && active_pk != from_pub) {
+                    throw std::runtime_error("Wallet key is out of sync with on-chain Epoch " + std::to_string(epoch) + " active pubkey.");
+                }
+            }
+            std::set<uint32_t> chain_used;
+            if (ao.count("used_pq_leaves") && ao.at("used_pq_leaves").is_array()) {
+                for (const auto& lv : ao.at("used_pq_leaves").as_array()) {
+                    if (lv.is_int() && lv.as_int() >= 0 &&
+                        static_cast<uint64_t>(lv.as_int()) < QuantumHashSignatureScheme::LEAF_COUNT) {
+                        chain_used.insert(static_cast<uint32_t>(lv.as_int()));
+                    }
+                }
+            }
+            if (chain_used.size() < P2PTxQKH::QPL_MIN_USED_LEAVES) {
+                throw std::runtime_error("QPL-Upgrade requires at least 13/128 used leaves on-chain.");
+            }
+            std::string ref_txid;
+            if (ao.count("qpl_ref_txid") && ao.at("qpl_ref_txid").is_string()) {
+                std::string cand = ao.at("qpl_ref_txid").as_string();
+                if (cand.size() == 64) ref_txid = cand;
+            }
+            if (ref_txid.empty() && ao.count("transactions") && ao.at("transactions").is_array()) {
+                for (const auto& tv : ao.at("transactions").as_array()) {
+                    const auto& to = tv.as_object();
+                    int64_t confs = to.at("confirmations").as_int();
+                    std::string dir = to.at("direction").as_string();
+                    std::string to_a = to.at("to").as_string();
+                    if (confs > 0 && (dir == "coinbase" || dir == "receive" || to_a == from_addr)) {
+                        std::string cand = to.at("tx_id").as_string();
+                        if (cand.size() == 64) { ref_txid = cand; break; }
+                    }
+                }
+            }
+            if (ref_txid.empty()) {
+                throw std::runtime_error("No confirmed incoming/coinbase txid for QPL-Upgrade reference.");
+            }
+
+            JsonObject ep;
+            ep["blocks"] = JsonValue(1);
+            ep["weight"] = JsonValue(5600);
+            Decimal fee = Decimal::parse(call_rpc("estimatefee", ep).as_object().at("result").as_object().at("estimated_fee").as_string());
+            Decimal cost = Decimal::from_raw(P2PTxQKH::QPL_UPGRADE_COST_RAW);
+            if (spendable < cost + fee) {
+                throw std::runtime_error("Insufficient spendable balance for QPL-Upgrade");
+            }
+
+            int64_t leaf = reserve_wallet_leaf_before_sign(wallet_path, from_pub, chain_used, false);
+            if (leaf < 0) throw std::runtime_error("No unused WOTS+ leaf available to sign QPL-Upgrade.");
+
+            auto new_priv = generate_random_privkey();
+            auto new_pub = derive_proto_pubkey(new_priv);
+            std::string new_pub_hex = bytes_to_hex(new_pub);
+            std::string new_priv_hex = bytes_to_hex(new_priv);
+
+            P2PTxQKH tx;
+            tx.from = from_addr;
+            tx.to = P2PTxQKH::build_qpl_upgrade_to_field(net_ver, from_addr, from_pub, epoch, new_pub_hex, ref_txid);
+            tx.amount = cost;
+            tx.fee = fee;
+            tx.nonce = nonce;
+            tx.script = P2PTxQKH::QPL_UPGRADE_SCRIPT;
+            tx.pubkey = from_pub;
+            if (is_protocol_active(net_ver, 0, 7)) {
+                tx.sign_for_network(priv_bytes, net_ver, default_signature_scheme(), leaf);
+            } else {
+                tx.sign(priv_bytes, default_signature_scheme(), leaf);
+            }
+
+            JsonObject sp;
+            sp["tx"] = JsonValue(tx.to_json_object());
+            JsonValue resp = call_rpc("sendrawtransaction", sp);
+            if (!resp.as_object().at("error").is_null()) {
+                std::cerr << resp.dump_canonical() << "\n";
+                return 1;
+            }
+            e->pubkey_hex = new_pub_hex;
+            e->privkey_hex = new_priv_hex;
+            save_wallet(wallet_path, entries, passphrase);
+            std::cout << "QPL-Upgrade broadcasted! Epoch " << epoch << " -> " << (epoch + 1)
+                      << " | txid=" << resp.as_object().at("result").as_object().at("tx_id").as_string() << "\n";
             return 0;
         }
 
